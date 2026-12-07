@@ -281,6 +281,50 @@ func TestSendMailboxMessage(t *testing.T) {
 	}
 }
 
+func TestSendMailboxMessage_OmitsUnsetOptionalFields(t *testing.T) {
+	var body map[string]json.RawMessage
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agent-mailboxes/mbx_1/messages", func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"em_1","status":"queued"}}`))
+	})
+
+	client, srv := newTestClient(t, mux)
+	defer srv.Close()
+
+	if _, err := client.SendMailboxMessage(context.Background(), "mbx_1", SendMailboxMessageParams{
+		To: "a@x", Subject: "s", TextBody: String("hi"),
+	}); err != nil {
+		t.Fatalf("SendMailboxMessage: %v", err)
+	}
+	for _, field := range []string{"cc", "thread_id"} {
+		if raw, present := body[field]; present {
+			t.Errorf("%s not set by the caller, but body has %s=%s", field, field, raw)
+		}
+	}
+}
+
+func TestMailboxReplyResult_DecodesUnrecordedAndOlderResponses(t *testing.T) {
+	var unrecorded dataResponse[MailboxReplyResult]
+	if err := json.Unmarshal([]byte(`{"data":{"id":"em_1","status":"queued","message_id":"<a@b>","to":"a@x","cc":[],"subject":"s","thread_id":"thr_1","mailbox_message_id":null,"recorded":false}}`), &unrecorded); err != nil {
+		t.Fatalf("decode unrecorded: %v", err)
+	}
+	if unrecorded.Data.MailboxMessageID != nil || unrecorded.Data.Recorded {
+		t.Fatalf("want nil MailboxMessageID and Recorded=false, got %v %v", unrecorded.Data.MailboxMessageID, unrecorded.Data.Recorded)
+	}
+
+	var older dataResponse[MailboxReplyResult]
+	if err := json.Unmarshal([]byte(`{"data":{"id":"em_1","status":"queued","message_id":"<a@b>","to":"a@x","subject":"s"}}`), &older); err != nil {
+		t.Fatalf("decode older response: %v", err)
+	}
+	if older.Data.ID != "em_1" || older.Data.Subject != "s" {
+		t.Fatalf("older response lost its fields: %+v", older.Data)
+	}
+}
+
 func mustJSON(t *testing.T, v interface{}) string {
 	t.Helper()
 	b, err := json.Marshal(v)
