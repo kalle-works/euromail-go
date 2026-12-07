@@ -192,13 +192,49 @@ func (c *Client) NackMessage(ctx context.Context, mailboxID, messageID, leaseTok
 
 // ReplyToMessage sends a reply to a received message, threaded onto the original
 // conversation. At least one of params.TextBody or params.HTMLBody must be set;
-// the server returns 400 if both are absent.
+// the server returns 422 if both are absent.
+//
+// Idempotency keys on mailbox sends (ReplyToMessage, ReplyToThread and
+// SendMailboxMessage): params.IdempotencyKey is optional, at most 255 bytes,
+// and travels in the request body. An empty or whitespace-only key counts as
+// no key. Sending the same request again with the same key from the same
+// mailbox within 7 days sends nothing, uses no quota and returns the first
+// send (same ID, MessageID and ThreadID). The same key with a different
+// request, or on another of the three mailbox send methods, is refused with
+// HTTP 409 (an *EuroMailError with Status 409) and nothing is sent; the
+// client does not retry it. Keys are scoped to the mailbox: the same key on
+// another mailbox, or in SendEmailParams.IdempotencyKey for SendEmail, is a
+// separate send.
 func (c *Client) ReplyToMessage(ctx context.Context, mailboxID, messageID string, params ReplyToMessageParams) (*MailboxReplyResult, error) {
-	wrapper, err := doJSON[dataResponse[MailboxReplyResult]](c, ctx,
-		http.MethodPost,
+	return c.sendFromMailbox(ctx,
 		"/v1/agent-mailboxes/"+url.PathEscape(mailboxID)+"/messages/"+url.PathEscape(messageID)+"/reply",
 		params,
 	)
+}
+
+// ReplyToThread sends a reply into a conversation thread of a mailbox,
+// answering its newest message. At least one of params.TextBody or
+// params.HTMLBody must be set. See ReplyToMessage for params.IdempotencyKey.
+func (c *Client) ReplyToThread(ctx context.Context, mailboxID, threadID string, params ReplyToThreadParams) (*MailboxReplyResult, error) {
+	return c.sendFromMailbox(ctx,
+		"/v1/agent-mailboxes/"+url.PathEscape(mailboxID)+"/threads/"+url.PathEscape(threadID)+"/reply",
+		params,
+	)
+}
+
+// SendMailboxMessage sends a new message from a mailbox. Set params.ThreadID
+// to continue one of the mailbox's conversations. At least one of
+// params.TextBody or params.HTMLBody must be set. See ReplyToMessage for
+// params.IdempotencyKey.
+func (c *Client) SendMailboxMessage(ctx context.Context, mailboxID string, params SendMailboxMessageParams) (*MailboxReplyResult, error) {
+	return c.sendFromMailbox(ctx,
+		"/v1/agent-mailboxes/"+url.PathEscape(mailboxID)+"/messages",
+		params,
+	)
+}
+
+func (c *Client) sendFromMailbox(ctx context.Context, path string, params interface{}) (*MailboxReplyResult, error) {
+	wrapper, err := doJSON[dataResponse[MailboxReplyResult]](c, ctx, http.MethodPost, path, params)
 	if err != nil {
 		return nil, err
 	}
