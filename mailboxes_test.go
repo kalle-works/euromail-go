@@ -165,6 +165,207 @@ func TestReplyToMessage(t *testing.T) {
 	}
 }
 
+// mailboxSends calls each of the three mailbox send methods with the given
+// idempotency key (nil for none). The expected route is the map key.
+func mailboxSends(key *string) map[string]func(*Client) error {
+	ctx := context.Background()
+	return map[string]func(*Client) error{
+		"/v1/agent-mailboxes/mbx_1/messages/msg_1/reply": func(c *Client) error {
+			_, err := c.ReplyToMessage(ctx, "mbx_1", "msg_1", ReplyToMessageParams{TextBody: String("hi"), IdempotencyKey: key})
+			return err
+		},
+		"/v1/agent-mailboxes/mbx_1/threads/thr_1/reply": func(c *Client) error {
+			_, err := c.ReplyToThread(ctx, "mbx_1", "thr_1", ReplyToThreadParams{TextBody: String("hi"), IdempotencyKey: key})
+			return err
+		},
+		"/v1/agent-mailboxes/mbx_1/messages": func(c *Client) error {
+			_, err := c.SendMailboxMessage(ctx, "mbx_1", SendMailboxMessageParams{To: "a@x", Subject: "s", TextBody: String("hi"), IdempotencyKey: key})
+			return err
+		},
+	}
+}
+
+func TestMailboxSends_IdempotencyKeyTravelsInBody(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  *string
+	}{
+		{"with key", String("order-42-reply")},
+		{"without key", nil},
+	} {
+		for route, send := range mailboxSends(tc.key) {
+			t.Run(tc.name+" "+route, func(t *testing.T) {
+				var body map[string]json.RawMessage
+				var header string
+				hits := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					hits++
+					if r.Method != http.MethodPost || r.URL.Path != route {
+						t.Errorf("got %s %s, want POST %s", r.Method, r.URL.Path, route)
+					}
+					header = r.Header.Get("Idempotency-Key")
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Errorf("decode: %v", err)
+					}
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(`{"data":{"id":"em_1","status":"queued"}}`))
+				}))
+				defer srv.Close()
+
+				if err := send(NewClient("em_test_key", WithBaseURL(srv.URL))); err != nil {
+					t.Fatalf("send: %v", err)
+				}
+				if hits != 1 {
+					t.Fatalf("expected one request, got %d", hits)
+				}
+				if header != "" {
+					t.Fatalf("key must not travel as a header, got Idempotency-Key=%q", header)
+				}
+				raw, present := body["idempotency_key"]
+				if tc.key == nil {
+					if present {
+						t.Fatalf("no key given, but body has idempotency_key=%s", raw)
+					}
+					return
+				}
+				if string(raw) != `"order-42-reply"` {
+					t.Fatalf("idempotency_key=%s, want \"order-42-reply\"", raw)
+				}
+			})
+		}
+	}
+}
+
+func TestSendMailboxMessage(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agent-mailboxes/mbx_1/messages", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var got map[string]interface{}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		want := map[string]interface{}{
+			"to":        "Jane <jane@x>",
+			"cc":        []interface{}{"ops@x", "boss@x"},
+			"subject":   "Following up",
+			"text_body": "plain",
+			"html_body": "<p>html</p>",
+			"thread_id": "thr_1",
+		}
+		for k, v := range want {
+			if gb, _ := json.Marshal(got[k]); string(gb) != mustJSON(t, v) {
+				t.Errorf("%s=%s, want %s (body %s)", k, gb, mustJSON(t, v), raw)
+			}
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"em_1","status":"queued","message_id":"<a@b>","to":"jane@x","cc":["ops@x","boss@x"],"subject":"Following up","thread_id":"thr_1","mailbox_message_id":"mm_1","recorded":true}}`))
+	})
+
+	client, srv := newTestClient(t, mux)
+	defer srv.Close()
+
+	res, err := client.SendMailboxMessage(context.Background(), "mbx_1", SendMailboxMessageParams{
+		To:       "Jane <jane@x>",
+		CC:       []string{"ops@x", "boss@x"},
+		Subject:  "Following up",
+		TextBody: String("plain"),
+		HTMLBody: String("<p>html</p>"),
+		ThreadID: String("thr_1"),
+	})
+	if err != nil {
+		t.Fatalf("SendMailboxMessage: %v", err)
+	}
+	if res.ThreadID != "thr_1" || res.MailboxMessageID == nil || *res.MailboxMessageID != "mm_1" || !res.Recorded ||
+		len(res.CC) != 2 || res.CC[1] != "boss@x" || res.MessageID != "<a@b>" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+}
+
+func TestSendMailboxMessage_OmitsUnsetOptionalFields(t *testing.T) {
+	var body map[string]json.RawMessage
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agent-mailboxes/mbx_1/messages", func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"em_1","status":"queued"}}`))
+	})
+
+	client, srv := newTestClient(t, mux)
+	defer srv.Close()
+
+	if _, err := client.SendMailboxMessage(context.Background(), "mbx_1", SendMailboxMessageParams{
+		To: "a@x", Subject: "s", TextBody: String("hi"),
+	}); err != nil {
+		t.Fatalf("SendMailboxMessage: %v", err)
+	}
+	for _, field := range []string{"cc", "thread_id"} {
+		if raw, present := body[field]; present {
+			t.Errorf("%s not set by the caller, but body has %s=%s", field, field, raw)
+		}
+	}
+}
+
+func TestMailboxReplyResult_DecodesUnrecordedAndOlderResponses(t *testing.T) {
+	var unrecorded dataResponse[MailboxReplyResult]
+	if err := json.Unmarshal([]byte(`{"data":{"id":"em_1","status":"queued","message_id":"<a@b>","to":"a@x","cc":[],"subject":"s","thread_id":"thr_1","mailbox_message_id":null,"recorded":false}}`), &unrecorded); err != nil {
+		t.Fatalf("decode unrecorded: %v", err)
+	}
+	if unrecorded.Data.MailboxMessageID != nil || unrecorded.Data.Recorded {
+		t.Fatalf("want nil MailboxMessageID and Recorded=false, got %v %v", unrecorded.Data.MailboxMessageID, unrecorded.Data.Recorded)
+	}
+
+	var older dataResponse[MailboxReplyResult]
+	if err := json.Unmarshal([]byte(`{"data":{"id":"em_1","status":"queued","message_id":"<a@b>","to":"a@x","subject":"s"}}`), &older); err != nil {
+		t.Fatalf("decode older response: %v", err)
+	}
+	if older.Data.ID != "em_1" || older.Data.Subject != "s" {
+		t.Fatalf("older response lost its fields: %+v", older.Data)
+	}
+}
+
+func mustJSON(t *testing.T, v interface{}) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return string(b)
+}
+
+func TestReplyToMessage_KeyConflictIs409(t *testing.T) {
+	hits := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agent-mailboxes/mbx_1/messages/msg_1/reply", func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":{"type":"conflict","code":"IDEMPOTENCY_CONFLICT","message":"idempotency key was used for a different request"}}`))
+	})
+
+	client, srv := newTestClient(t, mux)
+	defer srv.Close()
+
+	res, err := client.ReplyToMessage(context.Background(), "mbx_1", "msg_1", ReplyToMessageParams{
+		TextBody:       String("changed"),
+		IdempotencyKey: String("order-42-reply"),
+	})
+	if res != nil {
+		t.Fatalf("expected no result on 409, got %+v", res)
+	}
+	apiErr, ok := err.(*EuroMailError)
+	if !ok {
+		t.Fatalf("expected *EuroMailError, got %T: %v", err, err)
+	}
+	if apiErr.Status != http.StatusConflict || apiErr.Message != "idempotency key was used for a different request" {
+		t.Fatalf("unexpected error: %+v", apiErr)
+	}
+	if hits != 1 {
+		t.Fatalf("a 409 must not be retried, got %d requests", hits)
+	}
+}
+
 func TestListMailboxThreads(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/agent-mailboxes/mbx_1/threads", func(w http.ResponseWriter, r *http.Request) {

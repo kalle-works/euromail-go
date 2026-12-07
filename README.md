@@ -383,6 +383,16 @@ reply, err := client.ReplyToMessage(ctx, mb.ID, msg.ID, euromail.ReplyToMessageP
     TextBody: euromail.String("Thanks, we're on it!"),
 })
 
+// Reply into a thread, or send a new message from the mailbox
+_, err = client.ReplyToThread(ctx, mb.ID, *msg.ThreadID, euromail.ReplyToThreadParams{
+    TextBody: euromail.String("One more thing: the parcel ships on Friday."),
+})
+_, err = client.SendMailboxMessage(ctx, mb.ID, euromail.SendMailboxMessageParams{
+    To:       "customer@example.com",
+    Subject:  "Your order",
+    TextBody: euromail.String("Your order has shipped."),
+})
+
 // Walk conversation threads
 threads, _, err := client.ListMailboxThreads(ctx, mb.ID, nil)
 conversation, _, err := client.GetMailboxThread(ctx, mb.ID, *msg.ThreadID, nil)
@@ -402,6 +412,19 @@ cfg, err := client.UpdateAutoResponder(ctx, mb.ID, euromail.UpdateAutoResponderP
     Rules:   json.RawMessage(`[{"match":"all","action":{"reply_text":"Away until Monday."}}]`),
 })
 ```
+
+### Retrying a mailbox send
+
+```go
+reply, err := client.ReplyToMessage(ctx, mb.ID, msg.ID, euromail.ReplyToMessageParams{
+    TextBody:       euromail.String("Your refund is on its way."),
+    IdempotencyKey: euromail.String("refund-reply-" + msg.ID),
+})
+```
+
+With an idempotency key, a retried reply does not go out twice. Send the same request again with the same key from the same mailbox within 7 days and nothing new is sent or counted against your quota: you get the first message back, with the same ID and thread. If you reuse the key for a different request, the API answers 409 and sends nothing.
+
+`ReplyToThread` and `SendMailboxMessage` take the key the same way. Keys belong to the mailbox, so a key you give `SendEmail` never matches one here.
 
 See the [Agent Mailboxes guide](https://euromail.dev/docs/guides/agent-mailboxes/) for the full flow, duplicate handling, and horizontal scaling patterns.
 
@@ -470,6 +493,8 @@ See the [Agent Mailboxes guide](https://euromail.dev/docs/guides/agent-mailboxes
 | | `NackMessage(ctx, id, msgId, token)` | Return a message to the queue |
 | | `DeleteMailboxMessage(ctx, id, msgId)` | Delete a message |
 | | `ReplyToMessage(ctx, id, msgId, params)` | Reply, threaded onto the conversation |
+| | `ReplyToThread(ctx, id, threadId, params)` | Reply into a thread, answering its newest message |
+| | `SendMailboxMessage(ctx, id, params)` | Send a new message from the mailbox |
 | | `ListMailboxThreads(ctx, id, params)` | List conversation threads (latest per thread) |
 | | `GetMailboxThread(ctx, id, threadId, params)` | Get all messages in a thread |
 | | `SearchMailboxMessages(ctx, id, query, params)` | Full-text search messages |

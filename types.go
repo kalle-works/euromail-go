@@ -1003,16 +1003,60 @@ type ListMailboxMessagesParams struct {
 type ReplyToMessageParams struct {
 	TextBody *string `json:"text_body,omitempty"`
 	HTMLBody *string `json:"html_body,omitempty"`
+	// IdempotencyKey makes a retried reply safe (see ReplyToMessage). Here
+	// "the same request" is the message ID in the path plus TextBody and
+	// HTMLBody. Leave nil to send without a key.
+	IdempotencyKey *string `json:"idempotency_key,omitempty"`
 }
 
-// MailboxReplyResult is returned by ReplyToMessage and describes the reply email
-// that was queued for delivery.
+// ReplyToThreadParams are the parameters for replying to a mailbox thread.
+// At least one of TextBody or HTMLBody must be set; the server rejects a reply
+// with neither.
+type ReplyToThreadParams struct {
+	TextBody *string `json:"text_body,omitempty"`
+	HTMLBody *string `json:"html_body,omitempty"`
+	// IdempotencyKey makes a retried reply safe (see ReplyToMessage). Here
+	// "the same request" is the thread ID in the path plus TextBody and
+	// HTMLBody. Leave nil to send without a key.
+	IdempotencyKey *string `json:"idempotency_key,omitempty"`
+}
+
+// SendMailboxMessageParams are the parameters for sending a new message from
+// a mailbox. At least one of TextBody or HTMLBody must be set.
+type SendMailboxMessageParams struct {
+	// To is the recipient, a bare address or "Name <address>".
+	To string `json:"to"`
+	// CC lists additional recipients.
+	CC       []string `json:"cc,omitempty"`
+	Subject  string   `json:"subject"`
+	TextBody *string  `json:"text_body,omitempty"`
+	HTMLBody *string  `json:"html_body,omitempty"`
+	// ThreadID continues a conversation of this mailbox instead of opening a
+	// new one. To answer a received message, use ReplyToMessage or
+	// ReplyToThread instead.
+	ThreadID *string `json:"thread_id,omitempty"`
+	// IdempotencyKey makes a retried send safe (see ReplyToMessage). Here
+	// "the same request" is To, CC, Subject, TextBody, HTMLBody and ThreadID.
+	// Leave nil to send without a key.
+	IdempotencyKey *string `json:"idempotency_key,omitempty"`
+}
+
+// MailboxReplyResult is returned by ReplyToMessage, ReplyToThread and
+// SendMailboxMessage and describes the email that was queued for delivery.
 type MailboxReplyResult struct {
-	ID        string `json:"id"`
-	Status    string `json:"status"`
-	MessageID string `json:"message_id"`
-	To        string `json:"to"`
-	Subject   string `json:"subject"`
+	// ID is the email's ID, as used by GetEmail.
+	ID        string   `json:"id"`
+	Status    string   `json:"status"`
+	MessageID string   `json:"message_id"`
+	To        string   `json:"to"`
+	CC        []string `json:"cc"`
+	Subject   string   `json:"subject"`
+	// ThreadID is the mailbox conversation the message belongs to.
+	ThreadID string `json:"thread_id"`
+	// MailboxMessageID is the message as recorded in the mailbox's thread,
+	// or nil when it could not be recorded (Recorded is then false).
+	MailboxMessageID *string `json:"mailbox_message_id"`
+	Recorded         bool    `json:"recorded"`
 }
 
 // MailboxAttachmentURL describes an attachment on a mailbox message.
