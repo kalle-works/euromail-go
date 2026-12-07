@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Client.UpdateDomain` and `UpdateDomainParams`: change a domain's settings with `PATCH /v1/domains/{id}`. Only fields that are set are sent.
 - `Domain.RequireTLS`: whether mail from the domain is never sent in plain text. `false` when the server omits it.
+- `Client.ReplyToThread` and `ReplyToThreadParams`: reply into a mailbox conversation, answering its newest message.
+- `Client.SendMailboxMessage` and `SendMailboxMessageParams`: send a new message from a mailbox, optionally continuing one of its conversations with `ThreadID`.
+- `IdempotencyKey` on `ReplyToMessageParams`, `ReplyToThreadParams` and `SendMailboxMessageParams`. A retry with the same key and the same request within 7 days returns the first send instead of sending again; the same key with a different request fails with a 409 `*EuroMailError`.
+- `MailboxReplyResult` gains `CC`, `ThreadID`, `MailboxMessageID` and `Recorded`, and is now returned by all three mailbox send methods.
 
 ## [0.4.0] - 2026-10-28
 
