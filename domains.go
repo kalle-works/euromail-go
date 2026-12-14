@@ -15,6 +15,15 @@ func (c *Client) AddDomain(ctx context.Context, domain string) (*Domain, error) 
 	return &wrapper.Data, nil
 }
 
+// UpdateSendingSubdomain sets sending_subdomain and returns the updated resource.
+func (c *Client) UpdateSendingSubdomain(ctx context.Context, id string, value string) (*Domain, error) {
+	wrapper, err := doJSON[dataResponse[Domain]](c, ctx, http.MethodPut, "/v1/domains/"+url.PathEscape(id)+"/sending-subdomain", map[string]string{"sending_subdomain": value})
+	if err != nil {
+		return nil, err
+	}
+	return &wrapper.Data, nil
+}
+
 // GetDomain retrieves a domain by ID.
 func (c *Client) GetDomain(ctx context.Context, domainID string) (*Domain, error) {
 	wrapper, err := doJSON[dataResponse[Domain]](c, ctx, http.MethodGet, "/v1/domains/"+url.PathEscape(domainID), nil)
