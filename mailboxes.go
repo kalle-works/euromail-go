@@ -61,6 +61,15 @@ func mailboxListQuery(params *ListParams) url.Values {
 	return q
 }
 
+// UpdateMailbox sets skip_spam_webhooks and returns the updated resource.
+func (c *Client) UpdateMailbox(ctx context.Context, id string, value bool) (*AgentMailbox, error) {
+	wrapper, err := doJSON[dataResponse[AgentMailbox]](c, ctx, http.MethodPatch, "/v1/agent-mailboxes/"+url.PathEscape(id), map[string]bool{"skip_spam_webhooks": value})
+	if err != nil {
+		return nil, err
+	}
+	return &wrapper.Data, nil
+}
+
 // GetMailbox retrieves a single agent mailbox by ID.
 func (c *Client) GetMailbox(ctx context.Context, id string) (*AgentMailbox, error) {
 	wrapper, err := doJSON[dataResponse[AgentMailbox]](c, ctx, http.MethodGet, "/v1/agent-mailboxes/"+url.PathEscape(id), nil)
