@@ -1,4 +1,4 @@
-// Package euromail provides a Go client for the EuroMail email delivery API.
+// Package euromail provides a Go client for the EuroMail.dev transactional email API.
 //
 // Usage:
 //

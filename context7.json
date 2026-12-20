@@ -1,6 +1,6 @@
 {
-  "projectTitle": "EuroMail Go SDK",
-  "description": "Go SDK for EuroMail — GDPR-compliant transactional email API (EU data residency, Finland). Send emails, manage domains, templates, webhooks, contact lists, and AI agent mailboxes.",
+  "projectTitle": "EuroMail.dev Go SDK",
+  "description": "Go SDK for the EuroMail.dev transactional email API, operated in Finland. Send emails, manage domains, templates, webhooks, contact lists, and AI agent mailboxes.",
   "folders": [
     ".",
     "examples"
