@@ -1,6 +1,6 @@
 # euromail-go
 
-Official Go SDK for the [EuroMail](https://euromail.dev) transactional email service.
+Official Go SDK for the [EuroMail.dev](https://euromail.dev/) transactional email API. We run the delivery engine and email databases in Finland.
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/kalle-works/euromail-go.svg)](https://pkg.go.dev/github.com/kalle-works/euromail-go)
 
