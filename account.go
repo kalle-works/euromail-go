@@ -7,6 +7,20 @@ import (
 	"net/http"
 )
 
+// AccountTracking sets both defaults, including explicit false values.
+type AccountTracking struct {
+	OpenTracking  bool `json:"open_tracking"`
+	ClickTracking bool `json:"click_tracking"`
+}
+
+func (c *Client) SetAccountTracking(ctx context.Context, settings AccountTracking) (*AccountTracking, error) {
+	wrapper, err := doJSON[dataResponse[AccountTracking]](c, ctx, http.MethodPut, "/v1/account/tracking", settings)
+	if err != nil {
+		return nil, err
+	}
+	return &wrapper.Data, nil
+}
+
 // GetAccount returns the authenticated account details.
 func (c *Client) GetAccount(ctx context.Context) (*Account, error) {
 	wrapper, err := doJSON[dataResponse[Account]](c, ctx, http.MethodGet, "/v1/account", nil)

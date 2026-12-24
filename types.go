@@ -22,6 +22,8 @@ type ListParams struct {
 
 // Account represents the authenticated account.
 type Account struct {
+	OpenTracking        *bool  `json:"open_tracking,omitempty"`
+	ClickTracking       *bool  `json:"click_tracking,omitempty"`
 	ID                  string `json:"id"`
 	Name                string `json:"name"`
 	Email               string `json:"email"`
@@ -204,6 +206,7 @@ type DnsRecord struct {
 
 // Domain represents a sending domain.
 type Domain struct {
+	SendingSubdomain         *string              `json:"sending_subdomain"`
 	ID                       string               `json:"id"`
 	AccountID                string               `json:"account_id"`
 	Domain                   string               `json:"domain"`
@@ -218,12 +221,19 @@ type Domain struct {
 	MXVerifiedAt             *string              `json:"mx_verified_at"`
 	DnsRecords               map[string]DnsRecord `json:"dns_records"`
 	DetectedProvider         *string              `json:"detected_provider"` // DNS host, e.g. "cloudflare"; nil before the first check
+	RequireTLS               bool                 `json:"require_tls"`       // never send this domain's mail in plain text; false when the server omits it
 	VerifiedAt               *string              `json:"verified_at"`
 	TrackingDomain           *string              `json:"tracking_domain"`
 	TrackingDomainVerified   bool                 `json:"tracking_domain_verified"`
 	TrackingDomainVerifiedAt *string              `json:"tracking_domain_verified_at"`
 	CreatedAt                string               `json:"created_at"`
 	UpdatedAt                string               `json:"updated_at"`
+}
+
+// UpdateDomainParams are the parameters for updating a domain. Only fields that
+// are set are sent; an empty value changes nothing.
+type UpdateDomainParams struct {
+	RequireTLS *bool `json:"require_tls,omitempty"`
 }
 
 // VerificationCheck holds the result of a single DNS verification check.
@@ -437,15 +447,37 @@ type AnalyticsPeriod struct {
 
 // AnalyticsData holds the summary metrics.
 type AnalyticsData struct {
-	Sent         int     `json:"sent"`
-	Delivered    int     `json:"delivered"`
-	Bounced      int     `json:"bounced"`
-	Opens        int     `json:"opens"`
-	Clicks       int     `json:"clicks"`
-	Complaints   int     `json:"complaints"`
-	DeliveryRate float64 `json:"delivery_rate"`
-	OpenRate     float64 `json:"open_rate"`
-	ClickRate    float64 `json:"click_rate"`
+	TotalSent          int64    `json:"total_sent"`
+	TotalDelivered     int64    `json:"total_delivered"`
+	TotalBounced       int64    `json:"total_bounced"`
+	TotalFailed        int64    `json:"total_failed"`
+	TotalHardBounces   int64    `json:"total_hard_bounces"`
+	TotalSoftBounces   int64    `json:"total_soft_bounces"`
+	TotalRejected      int64    `json:"total_rejected"`
+	TotalOpens         int64    `json:"total_opens"`
+	TotalUniqueOpens   int64    `json:"total_unique_opens"`
+	TotalClicks        int64    `json:"total_clicks"`
+	TotalUniqueClicks  int64    `json:"total_unique_clicks"`
+	TotalUnsubscribes  int64    `json:"total_unsubscribes"`
+	TotalProxyOpens    int64    `json:"total_proxy_opens"`
+	TotalComplaints    int64    `json:"total_complaints"`
+	DeliveryRatePct    *float64 `json:"delivery_rate_pct"`
+	BounceRatePct      *float64 `json:"bounce_rate_pct"`
+	OpenRatePct        *float64 `json:"open_rate_pct"`
+	ClickRatePct       *float64 `json:"click_rate_pct"`
+	TotalOpensTracked  *int64   `json:"total_opens_tracked"`
+	TotalClicksTracked *int64   `json:"total_clicks_tracked"`
+	ComplaintRatePct   *float64 `json:"complaint_rate_pct"`
+	UnsubscribeRatePct *float64 `json:"unsubscribe_rate_pct"`
+	Sent               int      `json:"sent"`
+	Delivered          int      `json:"delivered"`
+	Bounced            int      `json:"bounced"`
+	Opens              int      `json:"opens"`
+	Clicks             int      `json:"clicks"`
+	Complaints         int      `json:"complaints"`
+	DeliveryRate       float64  `json:"delivery_rate"`
+	OpenRate           float64  `json:"open_rate"`
+	ClickRate          float64  `json:"click_rate"`
 }
 
 // AnalyticsSummary is the response from the analytics overview endpoint.
@@ -477,12 +509,14 @@ type DomainAnalytics struct {
 	Delivered int    `json:"delivered"`
 	Bounced   int    `json:"bounced"`
 	// OpensTracked is how many delivered emails to this domain carried an open pixel.
-	OpensTracked int `json:"opens_tracked"`
+	// It is nil when not known for every day in the period.
+	OpensTracked *int `json:"opens_tracked"`
 	// ClicksTracked is how many delivered emails to this domain had tracked links.
-	ClicksTracked int `json:"clicks_tracked"`
-	// OpenRate is nil when no delivered email to this domain had open tracking.
+	// It is nil when not known for every day in the period.
+	ClicksTracked *int `json:"clicks_tracked"`
+	// OpenRate is nil when OpensTracked is zero or unknown.
 	OpenRate *FlexFloat64 `json:"open_rate"`
-	// ClickRate is nil when no delivered email to this domain had click tracking.
+	// ClickRate is nil when ClicksTracked is zero or unknown.
 	ClickRate *FlexFloat64 `json:"click_rate"`
 }
 
@@ -537,29 +571,35 @@ type MessageResponse struct {
 
 // InboundEmail represents an inbound email.
 type InboundEmail struct {
-	ID                 string                 `json:"id"`
-	AccountID          string                 `json:"account_id"`
-	DomainID           string                 `json:"domain_id"`
-	RouteID            *string                `json:"route_id"`
-	MessageID          *string                `json:"message_id"`
-	MailFrom           string                 `json:"mail_from"`
-	RcptTo             []string               `json:"rcpt_to"`
-	FromHeader         *string                `json:"from_header"`
-	ToHeader           *string                `json:"to_header"`
-	CCHeader           *string                `json:"cc_header"`
-	Subject            *string                `json:"subject"`
-	TextBody           *string                `json:"text_body"`
-	HTMLBody           *string                `json:"html_body"`
-	RawHeaders         map[string]interface{} `json:"raw_headers"`
-	Attachments        interface{}            `json:"attachments"`
-	SourceIP           *string                `json:"source_ip"`
-	SPFResult          *string                `json:"spf_result"`
-	SizeBytes          int                    `json:"size_bytes"`
-	Status             string                 `json:"status"`
-	WebhookDeliveredAt *string                `json:"webhook_delivered_at"`
-	ErrorMessage       *string                `json:"error_message"`
-	CreatedAt          string                 `json:"created_at"`
-	UpdatedAt          string                 `json:"updated_at"`
+	SenderCountryName    *string                `json:"sender_country_name"`
+	SenderCountry        *string                `json:"sender_country"`
+	SenderHELO           *string                `json:"sender_helo"`
+	SenderService        *string                `json:"sender_service"`
+	SenderHostnameStatus *string                `json:"sender_hostname_status"`
+	SenderHostname       *string                `json:"sender_hostname"`
+	ID                   string                 `json:"id"`
+	AccountID            string                 `json:"account_id"`
+	DomainID             string                 `json:"domain_id"`
+	RouteID              *string                `json:"route_id"`
+	MessageID            *string                `json:"message_id"`
+	MailFrom             string                 `json:"mail_from"`
+	RcptTo               []string               `json:"rcpt_to"`
+	FromHeader           *string                `json:"from_header"`
+	ToHeader             *string                `json:"to_header"`
+	CCHeader             *string                `json:"cc_header"`
+	Subject              *string                `json:"subject"`
+	TextBody             *string                `json:"text_body"`
+	HTMLBody             *string                `json:"html_body"`
+	RawHeaders           map[string]interface{} `json:"raw_headers"`
+	Attachments          interface{}            `json:"attachments"`
+	SourceIP             *string                `json:"source_ip"`
+	SPFResult            *string                `json:"spf_result"`
+	SizeBytes            int                    `json:"size_bytes"`
+	Status               string                 `json:"status"`
+	WebhookDeliveredAt   *string                `json:"webhook_delivered_at"`
+	ErrorMessage         *string                `json:"error_message"`
+	CreatedAt            string                 `json:"created_at"`
+	UpdatedAt            string                 `json:"updated_at"`
 }
 
 // ---- Inbound Route ----
@@ -915,13 +955,14 @@ type InsightReport struct {
 
 // AgentMailbox represents a persistent agent inbox address.
 type AgentMailbox struct {
-	ID          string  `json:"id"`
-	AccountID   string  `json:"account_id"`
-	LocalPart   string  `json:"local_part"`
-	Domain      string  `json:"domain"`
-	Address     string  `json:"address"`
-	DisplayName *string `json:"display_name"`
-	CreatedAt   string  `json:"created_at"`
+	SkipSpamWebhooks bool    `json:"skip_spam_webhooks"`
+	ID               string  `json:"id"`
+	AccountID        string  `json:"account_id"`
+	LocalPart        string  `json:"local_part"`
+	Domain           string  `json:"domain"`
+	Address          string  `json:"address"`
+	DisplayName      *string `json:"display_name"`
+	CreatedAt        string  `json:"created_at"`
 
 	// WebhookFilters is an opaque JSON value (nullable) describing which inbound
 	// events are forwarded to the mailbox webhook.
@@ -934,21 +975,27 @@ type AgentMailbox struct {
 
 // MailboxMessage represents a single message stored in an agent mailbox.
 type MailboxMessage struct {
-	ID         string   `json:"id"`
-	MailboxID  string   `json:"mailbox_id"`
-	AccountID  string   `json:"account_id"`
-	MessageID  *string  `json:"message_id"`
-	MailFrom   string   `json:"mail_from"`
-	FromHeader *string  `json:"from_header"`
-	ReplyTo    *string  `json:"reply_to"`
-	Subject    *string  `json:"subject"`
-	TextBody   *string  `json:"text_body"`
-	HTMLBody   *string  `json:"html_body"`
-	SizeBytes  int      `json:"size_bytes"`
-	ThreadID   *string  `json:"thread_id"`
-	Labels     []string `json:"labels"`
-	ReadAt     *string  `json:"read_at"`
-	CreatedAt  string   `json:"created_at"`
+	SenderCountryName    *string  `json:"sender_country_name"`
+	SenderCountry        *string  `json:"sender_country"`
+	SenderHELO           *string  `json:"sender_helo"`
+	SenderService        *string  `json:"sender_service"`
+	SenderHostnameStatus *string  `json:"sender_hostname_status"`
+	SenderHostname       *string  `json:"sender_hostname"`
+	ID                   string   `json:"id"`
+	MailboxID            string   `json:"mailbox_id"`
+	AccountID            string   `json:"account_id"`
+	MessageID            *string  `json:"message_id"`
+	MailFrom             string   `json:"mail_from"`
+	FromHeader           *string  `json:"from_header"`
+	ReplyTo              *string  `json:"reply_to"`
+	Subject              *string  `json:"subject"`
+	TextBody             *string  `json:"text_body"`
+	HTMLBody             *string  `json:"html_body"`
+	SizeBytes            int      `json:"size_bytes"`
+	ThreadID             *string  `json:"thread_id"`
+	Labels               []string `json:"labels"`
+	ReadAt               *string  `json:"read_at"`
+	CreatedAt            string   `json:"created_at"`
 
 	// Threading headers, populated when the message is part of a reply chain.
 	InReplyTo        *string `json:"in_reply_to"`
@@ -1002,16 +1049,60 @@ type ListMailboxMessagesParams struct {
 type ReplyToMessageParams struct {
 	TextBody *string `json:"text_body,omitempty"`
 	HTMLBody *string `json:"html_body,omitempty"`
+	// IdempotencyKey makes a retried reply safe (see ReplyToMessage). Here
+	// "the same request" is the message ID in the path plus TextBody and
+	// HTMLBody. Leave nil to send without a key.
+	IdempotencyKey *string `json:"idempotency_key,omitempty"`
 }
 
-// MailboxReplyResult is returned by ReplyToMessage and describes the reply email
-// that was queued for delivery.
+// ReplyToThreadParams are the parameters for replying to a mailbox thread.
+// At least one of TextBody or HTMLBody must be set; the server rejects a reply
+// with neither.
+type ReplyToThreadParams struct {
+	TextBody *string `json:"text_body,omitempty"`
+	HTMLBody *string `json:"html_body,omitempty"`
+	// IdempotencyKey makes a retried reply safe (see ReplyToMessage). Here
+	// "the same request" is the thread ID in the path plus TextBody and
+	// HTMLBody. Leave nil to send without a key.
+	IdempotencyKey *string `json:"idempotency_key,omitempty"`
+}
+
+// SendMailboxMessageParams are the parameters for sending a new message from
+// a mailbox. At least one of TextBody or HTMLBody must be set.
+type SendMailboxMessageParams struct {
+	// To is the recipient, a bare address or "Name <address>".
+	To string `json:"to"`
+	// CC lists additional recipients.
+	CC       []string `json:"cc,omitempty"`
+	Subject  string   `json:"subject"`
+	TextBody *string  `json:"text_body,omitempty"`
+	HTMLBody *string  `json:"html_body,omitempty"`
+	// ThreadID continues a conversation of this mailbox instead of opening a
+	// new one. To answer a received message, use ReplyToMessage or
+	// ReplyToThread instead.
+	ThreadID *string `json:"thread_id,omitempty"`
+	// IdempotencyKey makes a retried send safe (see ReplyToMessage). Here
+	// "the same request" is To, CC, Subject, TextBody, HTMLBody and ThreadID.
+	// Leave nil to send without a key.
+	IdempotencyKey *string `json:"idempotency_key,omitempty"`
+}
+
+// MailboxReplyResult is returned by ReplyToMessage, ReplyToThread and
+// SendMailboxMessage and describes the email that was queued for delivery.
 type MailboxReplyResult struct {
-	ID        string `json:"id"`
-	Status    string `json:"status"`
-	MessageID string `json:"message_id"`
-	To        string `json:"to"`
-	Subject   string `json:"subject"`
+	// ID is the email's ID, as used by GetEmail.
+	ID        string   `json:"id"`
+	Status    string   `json:"status"`
+	MessageID string   `json:"message_id"`
+	To        string   `json:"to"`
+	CC        []string `json:"cc"`
+	Subject   string   `json:"subject"`
+	// ThreadID is the mailbox conversation the message belongs to.
+	ThreadID string `json:"thread_id"`
+	// MailboxMessageID is the message as recorded in the mailbox's thread,
+	// or nil when it could not be recorded (Recorded is then false).
+	MailboxMessageID *string `json:"mailbox_message_id"`
+	Recorded         bool    `json:"recorded"`
 }
 
 // MailboxAttachmentURL describes an attachment on a mailbox message.
