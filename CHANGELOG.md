@@ -7,13 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
 ### Changed
 
-- `DomainAnalytics.OpenRate` and `ClickRate` are now `*FlexFloat64` and can be `nil`. The API returns `null` when no delivered mail to that domain had open or click tracking, because 0% would say nobody opened it. This changes the field's type, so code that reads these fields needs updating.
+- Breaking: `DomainAnalytics.OpenRate` and `ClickRate` are now `*FlexFloat64` and can be `nil`. The API returns `null` when no delivered mail to that domain had open or click tracking, because 0% would say nobody opened it. This changes the field's type, so code that reads these fields needs updating.
 
 ### Added
 
 - `DomainAnalytics.OpensTracked` and `ClicksTracked` show how many delivered emails each rate is out of. They are `nil` when not known for every day in the period.
+- `AnalyticsData` gains the names the API returns, such as `TotalSent`, `TotalDelivered`, `DeliveryRatePct` and `OpenRatePct`. A rate is `nil` when it is not known. The older fields stay.
+- `Client.SetAccountTracking` and `AccountTracking`: set the account's default open and click tracking. `Account` gains `OpenTracking` and `ClickTracking`.
+- `Client.UpdateSendingSubdomain` and `Domain.SendingSubdomain`: change and read a domain's sending subdomain.
+- `Client.UpdateMailbox` and `AgentMailbox.SkipSpamWebhooks`: choose whether a mailbox skips webhooks for spam.
+- `InboundEmail` and `MailboxMessage` gain `SenderHostname`, `SenderHostnameStatus`, `SenderHELO`, `SenderService`, `SenderCountry` and `SenderCountryName`: what is known about the server that sent the message.
 
 ## [0.5.0] - 2026-12-07
 
