@@ -504,12 +504,20 @@ type TimeseriesResponse struct {
 
 // DomainAnalytics holds analytics data for a single domain.
 type DomainAnalytics struct {
-	Domain    string      `json:"domain"`
-	Sent      int         `json:"sent"`
-	Delivered int         `json:"delivered"`
-	Bounced   int         `json:"bounced"`
-	OpenRate  FlexFloat64 `json:"open_rate"`
-	ClickRate FlexFloat64 `json:"click_rate"`
+	Domain    string `json:"domain"`
+	Sent      int    `json:"sent"`
+	Delivered int    `json:"delivered"`
+	Bounced   int    `json:"bounced"`
+	// OpensTracked is how many delivered emails to this domain carried an open pixel.
+	// It is nil when not known for every day in the period.
+	OpensTracked *int `json:"opens_tracked"`
+	// ClicksTracked is how many delivered emails to this domain had tracked links.
+	// It is nil when not known for every day in the period.
+	ClicksTracked *int `json:"clicks_tracked"`
+	// OpenRate is nil when OpensTracked is zero or unknown.
+	OpenRate *FlexFloat64 `json:"open_rate"`
+	// ClickRate is nil when ClicksTracked is zero or unknown.
+	ClickRate *FlexFloat64 `json:"click_rate"`
 }
 
 // DomainAnalyticsResponse is the response from the analytics domains endpoint.
