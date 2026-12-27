@@ -353,7 +353,7 @@ fmt.Printf("Agent address: %s\n", mb.Address)
 for {
     // Long-poll for the next message (acquires a 5-minute lease on success).
     // When the timeout elapses with no message available the call returns
-    // (nil, nil) — just keep looping.
+    // (nil, nil), so just keep looping.
     leased, err := client.WaitForNextMessage(ctx, mb.ID, euromail.Int(30))
     if err != nil {
         return err
@@ -368,7 +368,7 @@ for {
         continue
     }
 
-    // Ack when done — message will not be redelivered
+    // Ack when done. The message will not be redelivered
     _ = client.AckMessage(ctx, mb.ID, leased.Data.ID, leased.LeaseToken)
 }
 ```
