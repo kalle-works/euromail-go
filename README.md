@@ -155,7 +155,7 @@ emails, pagination, err := client.ListEmails(ctx, &euromail.ListEmailsParams{
         Page:    euromail.Int(1),
         PerPage: euromail.Int(50),
     },
-    Status: euromail.String("delivered"),
+    Status: euromail.String("sent"),
 })
 ```
 
@@ -202,7 +202,7 @@ templates, pagination, err := client.ListTemplates(ctx, nil)
 // Subscribe to delivery events
 webhook, err := client.CreateWebhook(ctx, euromail.CreateWebhookParams{
     URL:    "https://example.com/webhooks/euromail",
-    Events: []string{"email.delivered", "email.bounced", "email.complained"},
+    Events: []string{"sent", "bounced", "complained"},
 })
 
 // Send a test event
@@ -516,7 +516,7 @@ See the [Agent Mailboxes guide](https://euromail.dev/docs/guides/agent-mailboxes
 
 MIT
 
-## Tracking and mailbox settings (unreleased)
+## Tracking and mailbox settings
 
 Changing the sending subdomain with `UpdateSendingSubdomain` resets DNS verification. Publish the returned records and verify the domain again. Use `UpdateMailbox` to skip spam webhooks while retaining messages. Set both open and click tracking defaults with `SetAccountTracking` using an account admin key.
 
