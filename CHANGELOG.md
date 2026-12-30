@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Checkout takes the buyer's country, which the API now asks for with an account's first purchase: `Country`, `CompanyName`, `TaxNumber` and `BillingPeriod` on `CheckoutParams`. Outside the EU, Norway, Iceland and Liechtenstein, paid plans are sold only to businesses, so the business name and tax number are required there. The billing period can be set too.
+
 ## [0.6.0] - 2026-12-25
 
 ### Changed
