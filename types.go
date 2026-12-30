@@ -866,6 +866,15 @@ type CheckoutParams struct {
 	Plan       string `json:"plan"`
 	SuccessURL string `json:"success_url"`
 	CancelURL  string `json:"cancel_url"`
+	// BillingPeriod is "monthly" (the default) or "annual".
+	BillingPeriod string `json:"billing_period,omitempty"`
+	// Country is the two-letter code of the country where the buyer lives or the
+	// business is based. Required for the first purchase.
+	Country string `json:"country,omitempty"`
+	// CompanyName and TaxNumber are required when Country is outside the EU,
+	// Norway, Iceland and Liechtenstein, where only businesses can buy.
+	CompanyName string `json:"company_name,omitempty"`
+	TaxNumber   string `json:"tax_number,omitempty"`
 }
 
 // CheckoutResponse contains the Stripe checkout URL.
